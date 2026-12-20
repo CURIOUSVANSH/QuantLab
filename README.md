@@ -3,7 +3,6 @@
 ![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)
 ![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
-![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
 ![Chart.js](https://img.shields.io/badge/Chart.js-FF6384?logo=chartdotjs&logoColor=white)
 
 Quant Lab is a small quant finance dashboard that runs in your browser. It does three things in one pass: it looks for a good mix of assets, tests a simple trading strategy on past prices, and simulates how an investment could play out over time. The whole thing is one HTML file, so there is nothing to install and nothing to run on a server.
@@ -47,17 +46,6 @@ Returns are annualised using 252 trading days. The risk-free rate is fixed at 2%
 ## 🧪 The data
 
 The prices are generated, not real. The four assets are named StockA to StockD and are placeholders. I did this so the page works offline and every run can be reproduced. To use real prices, replace the `makePrices()` function in the file with code that returns one price series per asset.
-
-## 🐍 Python versions
-
-The `project1`, `project2` and `project3` scripts do the same three jobs in Python, one script each, and each one saves a chart. They need numpy, pandas and matplotlib:
-
-```
-pip install numpy pandas matplotlib
-py project1_portfolio_optimiser.py
-py project2_backtester.py
-py project3_monte_carlo_simulator.py
-```
 
 ## ✅ Testing
 
