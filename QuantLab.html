@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quant Lab · Portfolio, Backtest & Monte Carlo</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #09090b; --panel: #111114; --panel-2: #17171c; --border: #26262d;
+    --text: #f4f4f5; --muted: #8b8b96; --blue: #3b82f6; --red: #ef4444;
+    --green: #22c55e; --amber: #f59e0b;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f4f4f6; --panel: #ffffff; --panel-2: #f7f7f9; --border: #e2e2e8;
+    --text: #18181b; --muted: #6b6b76;
+    --blue: #2563eb; --red: #dc2626; --green: #15803d; --amber: #b45309;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+         font-size: 14px; line-height: 1.5; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 32px 24px 56px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end;
+           flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--muted); margin-top: 4px; }
+  /* ---------- animated sun / moon theme switch ---------- */
+  .theme-switch { position: relative; width: 64px; height: 34px; padding: 0; flex-shrink: 0;
+                  background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px;
+                  cursor: pointer; }
+  .theme-switch:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+  .theme-switch .knob { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%;
+                        background: var(--panel); box-shadow: 0 2px 6px rgba(0,0,0,.25);
+                        transition: transform .5s cubic-bezier(.34,1.56,.64,1), background-color .4s ease; }
+  .theme-switch .knob svg { position: absolute; inset: 0; margin: auto; width: 16px; height: 16px;
+                            transition: opacity .3s ease, transform .5s cubic-bezier(.34,1.56,.64,1); }
+  .theme-switch .sun  { color: #f59e0b; opacity: 1; transform: rotate(0deg) scale(1); }
+  .theme-switch .moon { color: #a5b4fc; opacity: 0; transform: rotate(-90deg) scale(.4); }
+  /* light mode: knob slides right and shows the moon (tap to go dark) */
+  :root[data-theme="light"] .theme-switch .knob { transform: translateX(30px); }
+  :root[data-theme="light"] .theme-switch .sun  { opacity: 0; transform: rotate(90deg) scale(.4); }
+  :root[data-theme="light"] .theme-switch .moon { opacity: 1; transform: rotate(0deg) scale(1); }
+  /* smooth colour fade only while switching, so the page does not animate on load */
+  html.theme-anim body, html.theme-anim .card, html.theme-anim .metric, html.theme-anim .controls,
+  html.theme-anim .field input, html.theme-anim .field select, html.theme-anim .errbox,
+  html.theme-anim .warnbox, html.theme-anim .bar, html.theme-anim .bar > span,
+  html.theme-anim .theme-switch, html.theme-anim h1, html.theme-anim h2, html.theme-anim .subtitle,
+  html.theme-anim .metric .label, html.theme-anim .metric .value, html.theme-anim .weights td,
+  html.theme-anim .section-title, html.theme-anim .note, html.theme-anim .disclaimer, html.theme-anim .status,
+  html.theme-anim .field label, html.theme-anim .field .hint {
+    transition: background-color .45s ease, color .45s ease, border-color .45s ease !important;
+  }
+  html.theme-anim .theme-switch .knob { transition: transform .5s cubic-bezier(.34,1.56,.64,1), background-color .45s ease !important; }
+  html.theme-anim .theme-switch .knob svg { transition: opacity .3s ease, transform .5s cubic-bezier(.34,1.56,.64,1) !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .theme-switch .knob, .theme-switch .knob svg { transition: none !important; }
+    html.theme-anim * { transition: none !important; }
+  }
+  .badge { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+           color: var(--muted); border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; }
+
+  .controls { background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+              padding: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+              gap: 12px; margin-bottom: 12px; }
+  .field label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em;
+                 color: var(--muted); margin-bottom: 6px; }
+  .field .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .field input { width: 100%; background: var(--panel-2); border: 1px solid var(--border);
+                 color: var(--text); padding: 8px 10px; border-radius: 8px; font-size: 14px; }
+  .field input:focus { outline: none; border-color: var(--blue); }
+  .field input.invalid { border-color: var(--red); }
+  button.run { align-self: end; background: var(--blue); color: white; border: 0; padding: 10px 16px;
+               border-radius: 8px; font-weight: 600; cursor: pointer; }
+  button.run:hover { filter: brightness(1.1); }
+  .errbox { display: none; background: rgba(239,68,68,0.1); border: 1px solid var(--red);
+            color: var(--red); border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; }
+  .errbox.show { display: block; }
+  .errbox ul { margin: 4px 0 0 18px; padding: 0; }
+  .warnbox { background: rgba(245,158,11,0.1); border: 1px solid var(--amber); color: var(--amber);
+             border-radius: 10px; padding: 10px 16px; margin-bottom: 16px; display: none; }
+  .warnbox.show { display: block; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+          padding: 22px; margin-bottom: 20px; }
+  .card h2 { margin: 0; font-size: 19px; }
+  .card .desc { color: var(--muted); margin: 4px 0 18px; }
+  .grid-2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .metric { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .metric .label { color: var(--muted); font-size: 12px; }
+  .metric .value { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .pos { color: var(--green); } .neg { color: var(--red); } .hi { color: var(--amber); }
+  .chart-box { position: relative; height: 320px; }
+  .weights { width: 100%; border-collapse: collapse; }
+  .weights td { padding: 8px 4px; border-bottom: 1px solid var(--border); }
+  .weights td.name { width: 30%; }
+  .bar { height: 10px; background: var(--panel-2); border-radius: 6px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--blue), #60a5fa); }
+  .weights td.pct { text-align: right; width: 70px; font-variant-numeric: tabular-nums; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 14px; }
+  .disclaimer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 28px; }
+  .status { font-size: 12px; color: var(--muted); margin: -8px 0 14px; font-family: ui-monospace, Menlo, monospace; }
+  .status b { color: var(--text); font-weight: 600; }
+  .section-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin: 0 0 10px; }
+
+  /* ---------- polish ---------- */
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px;
+          color: #fff; background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+          box-shadow: 0 6px 18px rgba(59,130,246,.35); }
+  h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.03em;
+       background: linear-gradient(100deg, var(--text) 35%, var(--blue));
+       -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .subtitle { font-size: 13.5px; letter-spacing: 0.01em; margin-top: 2px; }
+
+  .controls, .card { border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 10px 30px rgba(0,0,0,.25); }
+  .card h2 { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+  .card .desc { font-size: 13.5px; }
+
+  .metric { transition: transform .2s ease, border-color .2s ease; }
+  .metric:hover { transform: translateY(-2px); border-color: rgba(59,130,246,.45); }
+  .metric .value { letter-spacing: -0.02em; }
+
+  .field input, .field select { transition: border-color .2s ease, box-shadow .2s ease; }
+  .field input:focus, .field select:focus { box-shadow: 0 0 0 3px rgba(59,130,246,.25); }
+  button.run { background: linear-gradient(135deg, #3b82f6, #6366f1); letter-spacing: 0.01em;
+    box-shadow: 0 6px 16px rgba(59,130,246,.3); transition: transform .15s ease, filter .2s ease; }
+  button.run:hover { transform: translateY(-1px); }
+  button.run:active { transform: translateY(0); }
+
+  .bar > span { transition: width .5s cubic-bezier(.2,.8,.2,1); }
+  .section-title { letter-spacing: 0.12em; }
+  .disclaimer { opacity: .85; }
+
+  :root[data-theme="light"] .controls, :root[data-theme="light"] .card {
+    box-shadow: 0 1px 2px rgba(16,24,40,.05), 0 10px 30px rgba(16,24,40,.07); }
+  :root[data-theme="light"] .logo { box-shadow: 0 6px 18px rgba(37,99,235,.25); }
+  @media (prefers-reduced-motion: reduce) {
+    .metric, button.run, .bar > span { transition: none !important; }
+    .metric:hover, button.run:hover { transform: none; }
+  }
+
+  .credit { text-align: right; font-size: 12px; font-weight: 600; letter-spacing: 0.08em;
+            color: var(--muted); margin-top: 10px; }
+  .credit::before { content: "— "; color: var(--blue); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 17l5-5 4 3 8-9"/><path d="M15 6h6v6"/>
+        </svg>
+      </span>
+      <div>
+        <h1>Quant Lab</h1>
+        <div class="subtitle">Portfolio optimisation → strategy backtest → risk simulation, in one pipeline</div>
+      </div>
+    </div>
+    <button class="theme-switch" id="themeBtn" type="button" role="switch" aria-checked="false"
+            aria-label="Switch to light mode" title="Switch to light mode">
+      <span class="knob">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2" fill="currentColor"/>
+          <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>
+        </svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+        </svg>
+      </span>
+    </button>
+  </header>
+
+  <div class="controls" id="controls">
+    <div class="field"><label for="seed">Random seed</label><input id="seed" type="text" inputmode="numeric" value="42" /><div class="hint">Whole number, 0 to 2147483647</div></div>
+    <div class="field"><label for="nPort">Portfolios to test</label><input id="nPort" type="text" inputmode="numeric" value="5000" /><div class="hint">100 to 20,000</div></div>
+    <div class="field"><label for="shortW">Short MA (days)</label><input id="shortW" type="text" inputmode="numeric" value="20" /><div class="hint">2 to 250, must be below long MA</div></div>
+    <div class="field"><label for="longW">Long MA (days)</label><input id="longW" type="text" inputmode="numeric" value="100" /><div class="hint">3 to 500</div></div>
+    <div class="field"><label for="cash">Starting cash ($)</label><input id="cash" type="text" inputmode="decimal" value="10000" /><div class="hint">1 to 1,000,000,000</div></div>
+    <div class="field"><label for="nSims">Simulations</label><input id="nSims" type="text" inputmode="numeric" value="10000" /><div class="hint">100 to 20,000</div></div>
+    <div class="field"><label for="years">Years ahead</label><input id="years" type="text" inputmode="numeric" value="1" /><div class="hint">1 to 5</div></div>
+    <button class="run" id="runBtn">Run pipeline</button>
+  </div>
+  <div class="errbox" id="errbox"></div>
+  <div class="warnbox" id="warnbox"></div>
+
+  <section class="card">
+    <h2>1 · Portfolio Optimiser</h2>
+    <div class="desc">Find the best mix of stocks for your return target using the efficient frontier. Each dot is one possible portfolio.</div>
+    <div class="status" id="optStatus">Uses: <b>Random seed</b>, <b>Portfolios to test</b></div>
+    <div class="grid-2">
+      <div>
+        <div class="metrics">
+          <div class="metric"><div class="label">Expected yearly return</div><div class="value pos" id="optRet">–</div></div>
+          <div class="metric"><div class="label">Yearly risk (volatility)</div><div class="value" id="optRisk">–</div></div>
+          <div class="metric"><div class="label">Sharpe ratio</div><div class="value hi" id="optSharpe">–</div></div>
+        </div>
+        <div class="chart-box"><canvas id="frontierChart"></canvas></div>
+      </div>
+      <div>
+        <div class="section-title">Best mix of stocks</div>
+        <table class="weights" id="weightsTable"></table>
+        <div class="note">Sharpe ratio = (return − risk-free rate) ÷ risk. Higher means more reward for each unit of risk.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2 · Backtester</h2>
+    <div class="desc">Test a trading strategy on historical data before risking any money. Strategy: hold the first stock when the short moving average is above the long one, otherwise hold cash.</div>
+    <div class="status" id="btStatus">Uses: <b>Random seed</b>, <b>Short MA</b>, <b>Long MA</b>, <b>Starting cash</b></div>
+    <div class="metrics" id="btMetrics"></div>
+    <div class="chart-box"><canvas id="btChart"></canvas></div>
+    <div class="note">Each day's decision uses only the previous day's averages, so the backtest never looks into the future.</div>
+  </section>
+
+  <section class="card">
+    <h2>3 · Monte Carlo Simulator</h2>
+    <div class="desc">Simulate many possible futures for your best portfolio and see the odds, not just one guess.</div>
+    <div class="status" id="mcStatus">Uses: <b>Random seed</b>, <b>Portfolios to test</b>, <b>Simulations</b>, <b>Starting cash</b>, <b>Years ahead</b></div>
+    <div class="metrics" id="mcMetrics"></div>
+    <div class="grid-2">
+      <div>
+        <div class="section-title">Distribution of final values</div>
+        <div class="chart-box"><canvas id="mcHist"></canvas></div>
+      </div>
+      <div>
+        <div class="section-title">Sample of simulated paths</div>
+        <div class="chart-box"><canvas id="mcPaths"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="disclaimer">Synthetic data for learning and demonstration only. Not financial advice.</div>
+  <footer class="credit">Made by CURIOUSVANSH</footer>
+</div>
+
+<script>
+/* ==========================================================================
+   Quant Lab engine (pure functions, no DOM access)
+   ========================================================================== */
+
+const TRADING_DAYS = 252;
+const RISK_FREE = 0.02;
+const HISTORY_DAYS = 750;                       // length of price history
+const ASSET_NAMES = ["StockA", "StockB", "StockC", "StockD"];
+const ASSET_MU  = [0.12, 0.08, 0.15, 0.05];     // expected yearly return (synthetic)
+const ASSET_VOL = [0.20, 0.15, 0.30, 0.10];     // yearly volatility (synthetic)
+const COMMON_CORR = 0.3;                        // shared market factor between stocks
+
+// Input rules: one place defines what is allowed
+const RULES = {
+  seed:   { label: "Random seed",       int: true,    min: 0,   max: 2147483647, def: 42 },
+  nPort:  { label: "Portfolios to test", int: true,    min: 100, max: 20000,      def: 5000 },
+  shortW: { label: "Short MA",          int: true,    min: 2,   max: 250,        def: 20 },
+  longW:  { label: "Long MA",           int: true,    min: 3,   max: 500,        def: 100 },
+  cash:   { label: "Starting cash",     int: false,   min: 1,   max: 1e9,        def: 10000 },
+  nSims:  { label: "Simulations",       int: true,    min: 100, max: 20000,      def: 10000 },
+  years:  { label: "Years ahead",       int: true,    min: 1,   max: 5,          def: 1 },
+};
+
+// Parse and validate every input. Never guesses: bad input becomes an error message.
+function validateInputs(raw) {
+  const errors = [];
+  const values = {};
+  const badKeys = [];
+
+  for (const [key, rule] of Object.entries(RULES)) {
+    const text = String(raw[key] ?? "").trim().replace(/,/g, "");
+    if (text === "") { errors.push(`${rule.label} is empty.`); badKeys.push(key); continue; }
+    const v = Number(text);
+    if (!Number.isFinite(v)) { errors.push(`${rule.label} must be a number (got "${raw[key]}").`); badKeys.push(key); continue; }
+    if (rule.int && !Number.isInteger(v)) { errors.push(`${rule.label} must be a whole number.`); badKeys.push(key); continue; }
+    if (v < rule.min || v > rule.max) {
+      errors.push(`${rule.label} must be between ${rule.min.toLocaleString()} and ${rule.max.toLocaleString()}.`);
+      badKeys.push(key); continue;
+    }
+    values[key] = v;
+  }
+
+  if (errors.length === 0) {
+    if (values.shortW >= values.longW) {
+      errors.push("Short MA must be smaller than Long MA.");
+      badKeys.push("shortW", "longW");
+    }
+    if (values.longW >= HISTORY_DAYS) {
+      errors.push(`Long MA must be less than the ${HISTORY_DAYS}-day history.`);
+      badKeys.push("longW");
+    }
+  }
+  return { ok: errors.length === 0, values, errors, badKeys };
+}
+
+// Seeded RNG (mulberry32) so every run is reproducible
+function makeRng(seed) {
+  let a = seed >>> 0;
+  const uniform = () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;   // in [0, 1)
+  };
+  // Box–Muller standard normal; uniform() can return 0, so resample
+  const normal = () => {
+    let u = 0, v = 0;
+    while (u === 0) u = uniform();
+    while (v === 0) v = uniform();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  };
+  return { uniform, normal };
+}
+
+// Synthetic correlated prices (replace this function to use real data)
+function makePrices(days, seed) {
+  const rng = makeRng(seed);
+  const prices = ASSET_NAMES.map(() => [100]);
+  for (let t = 0; t < days; t++) {
+    const common = rng.normal();
+    ASSET_NAMES.forEach((_, i) => {
+      const z = COMMON_CORR * common + Math.sqrt(1 - COMMON_CORR ** 2) * rng.normal();
+      const r = ASSET_MU[i] / TRADING_DAYS + (ASSET_VOL[i] / Math.sqrt(TRADING_DAYS)) * z;
+      const arr = prices[i];
+      arr.push(arr[arr.length - 1] * (1 + r));
+    });
+  }
+  return prices;
+}
+
+// ----- statistics helpers -----
+const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+const std = a => {
+  if (a.length < 2) return 0;
+  const m = mean(a);
+  return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1));
+};
+const covar = (a, b) => {
+  const ma = mean(a), mb = mean(b);
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += (a[i] - ma) * (b[i] - mb);
+  return s / (a.length - 1);
+};
+const percentile = (sorted, p) => {                  // sorted ascending, non-empty
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[idx];
+};
+const fmtPct = (x, sign = false) => (sign && x > 0 ? "+" : "") + (x * 100).toFixed(1) + "%";
+const fmtUsd = x => "$" + x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// daily returns: ret[t] = p[t]/p[t-1] - 1, with ret[0] = 0 as a placeholder
+function dailyReturns(prices) {
+  return prices.map(p => p.map((v, t) => (t === 0 ? 0 : v / p[t - 1] - 1)));
+}
+
+/* ----- 1. Portfolio optimiser ----- */
+function optimise(rets, nPort, seed) {
+  const n = rets.length;
+  const body = rets.map(r => r.slice(1));
+  const mu = body.map(r => mean(r) * TRADING_DAYS);
+  const cov = body.map(a => body.map(b => covar(a, b) * TRADING_DAYS));
+
+  const rng = makeRng(seed);
+  const points = [];
+  let best = null;
+
+  for (let k = 0; k < nPort; k++) {
+    const w = Array.from({ length: n }, () => rng.uniform());
+    const sum = w.reduce((s, x) => s + x, 0);
+    for (let i = 0; i < n; i++) w[i] /= sum;
+
+    let ret = 0;
+    for (let i = 0; i < n; i++) ret += w[i] * mu[i];
+    let variance = 0;
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) variance += w[i] * cov[i][j] * w[j];
+    const risk = Math.sqrt(Math.max(variance, 0));
+    // Guard: a zero-risk portfolio would make Sharpe divide by zero
+    const sharpe = risk > 1e-12 ? (ret - RISK_FREE) / risk : 0;
+
+    const point = { ret, risk, sharpe };
+    points.push(point);
+    if (!best || sharpe > best.sharpe) best = { ...point, weights: w };
+  }
+  return { points, best, names: ASSET_NAMES };
+}
+
+/* ----- 2. Backtester (moving-average crossover on the first stock) ----- */
+function sma(arr, w) {
+  const out = new Array(arr.length).fill(null);
+  let sum = 0;
+  for (let i = 0; i < arr.length; i++) {
+    sum += arr[i];
+    if (i >= w) sum -= arr[i - w];
+    if (i >= w - 1) out[i] = sum / w;
+  }
+  return out;
+}
+
+function backtest(price, rets0, shortW, longW, cash) {
+  const T = price.length;
+  const shortMA = sma(price, shortW);
+  const longMA = sma(price, longW);
+
+  // signal[t] uses averages from day t-1 only (no look-ahead)
+  const signal = new Array(T).fill(0);
+  for (let t = 1; t < T; t++) {
+    const s = shortMA[t - 1], l = longMA[t - 1];
+    signal[t] = s !== null && l !== null && s > l ? 1 : 0;
+  }
+
+  const stratEq = new Array(T), holdEq = new Array(T);
+  let eq = cash, hd = cash;
+  stratEq[0] = eq; holdEq[0] = hd;
+  for (let t = 1; t < T; t++) {
+    eq *= 1 + signal[t] * rets0[t];
+    hd *= 1 + rets0[t];
+    stratEq[t] = eq;
+    holdEq[t] = hd;
+  }
+
+  let peak = stratEq[0], maxDD = 0;
+  for (const v of stratEq) {
+    peak = Math.max(peak, v);
+    if (peak > 0) maxDD = Math.min(maxDD, v / peak - 1);
+  }
+
+  const dailyRf = RISK_FREE / TRADING_DAYS;
+  const stratRet = [];
+  for (let t = 1; t < T; t++) stratRet.push(signal[t] * rets0[t]);
+  const sd = std(stratRet);
+  const sharpe = sd > 1e-12 ? ((mean(stratRet) - dailyRf) / sd) * Math.sqrt(TRADING_DAYS) : 0;
+
+  let trades = 0;
+  for (let t = 2; t < T; t++) if (signal[t] !== signal[t - 1]) trades++;
+
+  let inMarket = 0, wins = 0;
+  for (let t = 1; t < T; t++) if (signal[t] === 1) { inMarket++; if (rets0[t] > 0) wins++; }
+
+  return {
+    stratEq, holdEq,
+    stats: {
+      totalReturn: stratEq[T - 1] / cash - 1,
+      holdReturn: holdEq[T - 1] / cash - 1,
+      sharpe, maxDD, trades,
+      winRate: inMarket ? wins / inMarket : 0,
+      daysInMarket: inMarket,
+    },
+  };
+}
+
+/* ----- 3. Monte Carlo ----- */
+function monteCarlo(portRets, nSims, years, startValue, seed) {
+  const mu = mean(portRets);
+  const sigma = std(portRets);
+  const days = TRADING_DAYS * years;
+  const rng = makeRng(seed);
+
+  const finals = new Float64Array(nSims);
+  const samplePaths = [];
+  const maxSamples = Math.min(40, nSims);
+  const sampleEvery = Math.max(1, Math.floor(nSims / maxSamples));
+  const pathPoints = 120;
+  const step = Math.max(1, Math.floor(days / pathPoints));
+
+  for (let s = 0; s < nSims; s++) {
+    let v = startValue;
+    const keep = s % sampleEvery === 0 && samplePaths.length < maxSamples;
+    const path = keep ? [v] : null;
+    for (let d = 1; d <= days; d++) {
+      v *= 1 + mu + sigma * rng.normal();
+      if (keep && d % step === 0) path.push(v);
+    }
+    finals[s] = v;
+    if (keep) samplePaths.push(path);
+  }
+
+  const sorted = Array.from(finals).sort((a, b) => a - b);
+  const lossChance = sorted.filter(v => v < startValue).length / nSims;
+  return {
+    finals: sorted,
+    samplePaths,
+    summary: {
+      lossChance,
+      median: percentile(sorted, 50),
+      p5: percentile(sorted, 5),
+      p95: percentile(sorted, 95),
+    },
+  };
+}
+
+/* ==========================================================================
+   UI layer
+   ========================================================================== */
+const HAS_CHART = typeof Chart !== "undefined";
+function applyChartTheme() {
+  if (!HAS_CHART) return;
+  const css = getComputedStyle(document.documentElement);
+  Chart.defaults.color = css.getPropertyValue("--muted").trim();
+  Chart.defaults.borderColor = css.getPropertyValue("--border").trim();
+  Chart.defaults.font.family = "Inter, Segoe UI, system-ui, sans-serif";
+}
+applyChartTheme();
+
+let frontierChart = null, btChart = null, mcHist = null, mcPaths = null;
+
+function metric(label, value, cls = "") {
+  return `<div class="metric"><div class="label">${label}</div><div class="value ${cls}">${value}</div></div>`;
+}
+function sharpeClass(x) { return x >= 1 ? "pos" : x >= 0 ? "hi" : "neg"; }
+
+// Create the chart once, then update its data; show a message if Chart.js did not load
+function drawChart(existing, canvasId, config) {
+  if (!HAS_CHART) return existing;
+  if (!existing) return new Chart(document.getElementById(canvasId), config);
+  existing.data = config.data;
+  existing.update();
+  return existing;
+}
+
+function renderFrontier(res) {
+  const { points, best } = res;
+  const maxS = Math.max(...points.map(p => p.sharpe));
+  const minS = Math.min(...points.map(p => p.sharpe));
+  const span = maxS - minS || 1;
+  const colour = s => `hsla(${220 - 180 * ((s - minS) / span)}, 85%, 60%, 0.55)`;
+  const config = {
+    type: "scatter",
+    data: {
+      datasets: [
+        { label: "Portfolios", data: points.map(p => ({ x: p.risk, y: p.ret })),
+          backgroundColor: points.map(p => colour(p.sharpe)), pointRadius: 2.5 },
+        { label: "Best mix", data: [{ x: best.risk, y: best.ret }],
+          backgroundColor: "#ef4444", pointStyle: "star", pointRadius: 11 },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      scales: {
+        x: { title: { display: true, text: "Risk (yearly volatility)" }, ticks: { callback: v => (v * 100).toFixed(0) + "%" } },
+        y: { title: { display: true, text: "Expected yearly return" }, ticks: { callback: v => (v * 100).toFixed(0) + "%" } },
+      },
+      plugins: {
+        legend: { labels: { usePointStyle: true } },
+        tooltip: { callbacks: { label: c => `return ${fmtPct(c.parsed.y)} · risk ${fmtPct(c.parsed.x)}` } },
+      },
+    },
+  };
+  frontierChart = drawChart(frontierChart, "frontierChart", config);
+}
+
+function renderWeights(best, names) {
+  document.getElementById("weightsTable").innerHTML = names.map((name, i) => {
+    const w = best.weights[i];
+    return `<tr><td class="name">${name}</td>
+      <td><div class="bar"><span style="width:${(w * 100).toFixed(1)}%"></span></div></td>
+      <td class="pct">${fmtPct(w)}</td></tr>`;
+  }).join("");
+}
+
+function renderBacktest(bt) {
+  const s = bt.stats;
+  document.getElementById("btMetrics").innerHTML = [
+    metric("Total return (strategy)", fmtPct(s.totalReturn, true), s.totalReturn >= 0 ? "pos" : "neg"),
+    metric("Total return (buy & hold)", fmtPct(s.holdReturn, true), s.holdReturn >= 0 ? "pos" : "neg"),
+    metric("Sharpe ratio", s.sharpe.toFixed(2), sharpeClass(s.sharpe)),
+    metric("Max drawdown", fmtPct(s.maxDD), "neg"),
+    metric("Win rate (in-market days)", s.daysInMarket ? fmtPct(s.winRate) : "n/a", "hi"),
+    metric("Trades", s.trades, ""),
+  ].join("");
+
+  const config = {
+    type: "line",
+    data: {
+      labels: bt.stratEq.map((_, i) => i),
+      datasets: [
+        { label: "Strategy", data: bt.stratEq, borderColor: "#3b82f6", backgroundColor: "rgba(59,130,246,0.12)",
+          fill: true, pointRadius: 0, borderWidth: 2 },
+        { label: "Buy & hold", data: bt.holdEq, borderColor: "#8b8b96", pointRadius: 0, borderWidth: 1.5, borderDash: [4, 4] },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: "index", intersect: false },
+      scales: {
+        x: { title: { display: true, text: "Trading days" }, ticks: { maxTicksLimit: 8 } },
+        y: { title: { display: true, text: "Portfolio value ($)" }, ticks: { callback: v => "$" + Math.round(v).toLocaleString("en-US") } },
+      },
+      plugins: { legend: { labels: { usePointStyle: true } } },
+    },
+  };
+  btChart = drawChart(btChart, "btChart", config);
+}
+
+function renderMonteCarlo(mc, startValue, years) {
+  const { finals, samplePaths, summary } = mc;
+  document.getElementById("mcMetrics").innerHTML = [
+    metric("Chance of losing money", (summary.lossChance * 100).toFixed(0) + "%", "neg"),
+    metric("Median outcome", fmtUsd(summary.median), "pos"),
+    metric("Bad case (5th pct)", fmtUsd(summary.p5), "neg"),
+    metric("Good case (95th pct)", fmtUsd(summary.p95), "pos"),
+  ].join("");
+
+  // Histogram: bins are based on the actual min and max, so no value falls outside
+  const lo = finals[0], hi = finals[finals.length - 1];
+  const bins = 50;
+  const width = (hi - lo) / bins || 1;
+  const counts = new Array(bins).fill(0);
+  for (const v of finals) counts[Math.min(bins - 1, Math.floor((v - lo) / width))]++;
+  const centres = counts.map((_, i) => lo + (i + 0.5) * width);
+  const histConfig = {
+    type: "bar",
+    data: {
+      labels: centres.map(c => "$" + c.toFixed(0)),
+      datasets: [{ label: "Simulations", data: counts,
+        backgroundColor: centres.map(c => c < startValue ? "rgba(239,68,68,0.75)" : "rgba(59,130,246,0.75)"),
+        barPercentage: 1, categoryPercentage: 1 }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      scales: {
+        x: { title: { display: true, text: `Value after ${years} year(s)` }, ticks: { maxTicksLimit: 8 } },
+        y: { title: { display: true, text: "Number of simulations" } },
+      },
+      plugins: { legend: { display: false } },
+    },
+  };
+  mcHist = drawChart(mcHist, "mcHist", histConfig);
+
+  const pathLen = samplePaths.length ? samplePaths[0].length : 0;
+  const pathConfig = {
+    type: "line",
+    data: {
+      labels: Array.from({ length: pathLen }, (_, i) => i),
+      datasets: samplePaths.map(p => ({
+        data: p,
+        borderColor: p[p.length - 1] < startValue ? "rgba(239,68,68,0.35)" : "rgba(59,130,246,0.35)",
+        borderWidth: 1, pointRadius: 0, fill: false,
+      })),
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      scales: {
+        x: { title: { display: true, text: "Time" }, ticks: { display: false } },
+        y: { title: { display: true, text: "Value ($)" } },
+      },
+      plugins: { legend: { display: false } },
+    },
+  };
+  mcPaths = drawChart(mcPaths, "mcPaths", pathConfig);
+}
+
+/* ----- run the whole pipeline with validated inputs ----- */
+function showErrors(errors, badKeys) {
+  const box = document.getElementById("errbox");
+  const heading = document.createElement("strong");
+  heading.textContent = "Please fix these inputs:";
+  const list = document.createElement("ul");
+  for (const error of errors) {
+    const item = document.createElement("li");
+    item.textContent = error;
+    list.appendChild(item);
+  }
+  box.replaceChildren(heading, list);
+  box.classList.add("show");
+  for (const key of Object.keys(RULES))
+    document.getElementById(key).classList.toggle("invalid", badKeys.includes(key));
+}
+function clearErrors() {
+  document.getElementById("errbox").classList.remove("show");
+  for (const key of Object.keys(RULES)) document.getElementById(key).classList.remove("invalid");
+}
+function showWarning(msg) {
+  const box = document.getElementById("warnbox");
+  box.textContent = msg;
+  box.classList.toggle("show", !!msg);
+}
+
+function setStatus(id, uses, seed, detail) {
+  const t = new Date().toLocaleTimeString("en-US", { hour12: false });
+  document.getElementById(id).innerHTML =
+    `${uses} · <b>updated ${t}</b> · seed ${seed} · ${detail}`;
+}
+
+function runPipeline() {
+  const raw = {};
+  for (const key of Object.keys(RULES)) raw[key] = document.getElementById(key).value;
+  const check = validateInputs(raw);
+  if (!check.ok) { showErrors(check.errors, check.badKeys); return; }   // keep last good results
+  clearErrors();
+
+  const { seed, nPort, shortW, longW, cash, nSims, years } = check.values;
+  const warnings = [];
+  if (!HAS_CHART) warnings.push("Charts could not load (Chart.js from the internet is blocked). Results are still calculated below.");
+
+  const prices = makePrices(HISTORY_DAYS, seed);
+  const rets = dailyReturns(prices);
+
+  // 1) Optimiser
+  const opt = optimise(rets, nPort, seed + 1);
+  const best = opt.best;
+  document.getElementById("optRet").textContent = fmtPct(best.ret);
+  document.getElementById("optRisk").textContent = fmtPct(best.risk);
+  document.getElementById("optSharpe").textContent = best.sharpe.toFixed(2);
+  renderWeights(best, opt.names);
+  renderFrontier(opt);
+  setStatus('optStatus', 'Uses: seed, portfolios', seed, nPort);
+
+  // 2) Backtest on the first stock, starting with the user's cash
+  const bt = backtest(prices[0], rets[0], shortW, longW, cash);
+  if (bt.stats.daysInMarket === 0) warnings.push("The strategy never bought in this history: try shorter windows.");
+  if (bt.stats.trades === 0 && bt.stats.daysInMarket > 0) warnings.push("No buy/sell signals in this history: the moving averages never crossed.");
+  renderBacktest(bt);
+  setStatus('btStatus', 'Uses: seed, short MA, long MA, cash', seed, shortW + '/' + longW + ', cash ' + cash);
+
+  // 3) Monte Carlo on the optimised portfolio, starting with the user's cash
+  const T = rets[0].length;
+  const portRets = [];
+  for (let t = 1; t < T; t++) {
+    let r = 0;
+    for (let i = 0; i < ASSET_NAMES.length; i++) r += best.weights[i] * rets[i][t];
+    portRets.push(r);
+  }
+  const mc = monteCarlo(portRets, nSims, years, cash, seed + 2);
+  renderMonteCarlo(mc, cash, years);
+  setStatus('mcStatus', 'Uses: seed, portfolios, simulations, cash, years', seed, nSims + ' sims, ' + years + 'y');
+
+  showWarning(warnings.join(" "));
+}
+
+document.getElementById("runBtn").addEventListener("click", runPipeline);
+document.querySelectorAll("#controls input").forEach(el => {
+  el.addEventListener("change", runPipeline);
+  el.addEventListener("keydown", e => { if (e.key === "Enter") runPipeline(); });
+});
+function syncThemeSwitch() {
+  const light = document.documentElement.dataset.theme === "light";
+  const btn = document.getElementById("themeBtn");
+  btn.setAttribute("aria-checked", String(light));
+  const label = light ? "Switch to dark mode" : "Switch to light mode";
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+}
+
+// Recolour the existing charts in place. This is cheap and does not rerun the analysis.
+function recolorCharts() {
+  const css = getComputedStyle(document.documentElement);
+  const muted = css.getPropertyValue("--muted").trim();
+  const grid = css.getPropertyValue("--border").trim();
+  applyChartTheme();
+  for (const c of [frontierChart, btChart, mcHist, mcPaths]) {
+    if (!c || !c.options) continue;
+    const scales = c.options.scales || {};
+    for (const key of Object.keys(scales)) {
+      const sc = scales[key];
+      sc.grid = { ...(sc.grid || {}), color: grid };
+      sc.ticks = { ...(sc.ticks || {}), color: muted };
+      if (sc.title) sc.title = { ...sc.title, color: muted };
+    }
+    const legend = c.options.plugins && c.options.plugins.legend;
+    if (legend && legend.labels) legend.labels.color = muted;
+    c.update("none");
+  }
+}
+
+let themeAnimTimer = null;
+function toggleTheme() {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+  syncThemeSwitch();
+
+  // fade the colours for a moment, then switch the animation off again
+  root.classList.add("theme-anim");
+  clearTimeout(themeAnimTimer);
+  themeAnimTimer = setTimeout(() => root.classList.remove("theme-anim"), 600);
+
+  recolorCharts();
+}
+syncThemeSwitch();
+document.getElementById("themeBtn").addEventListener("click", toggleTheme);
+
+runPipeline();
+</script>
+</body>
+</html>
