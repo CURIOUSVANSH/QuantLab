@@ -9,6 +9,9 @@ Quant Lab is a small quant finance dashboard that runs in your browser. It does 
 
 It was built by CURIOUSVANSH as a learning project.
 
+> 🎓 **Made for personal learning only.** This is a personal project. It is not meant for real stocks, real markets, or real money decisions.
+ 
+
 ## 🚀 Getting started
 
 Download `QuantLab.html` and open it in any modern browser. Results appear straight away, and they update as you change the inputs.
